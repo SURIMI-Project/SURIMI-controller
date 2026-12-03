@@ -268,7 +268,6 @@ namespace SURIMI_controller.Services
             BiomassUpdated?.Invoke(this, new BiomassEventArgs(getBiomassResponseTotal.BiomassSummary, experimentEventArgs));
 
             var updateBiomassTotalRequest = CreateUpdateBiomassRequest(getBiomassResponseTotal);
-            _logger.LogInformation("Sending total UpdateBiomass. SimulationId={SimulationId}, SizeBytes={SizeBytes}", simulationId, updateBiomassTotalRequest.CalculateSize());
 
             await _fisheriesAuthorityServiceClient.UpdateBiomassAsync(updateBiomassTotalRequest, current, cancellationToken: token);
 
@@ -276,7 +275,6 @@ namespace SURIMI_controller.Services
 
             var updateCatchDispositionTotalRequest = CreateUpdateCatchDispositionRequest(ecopathCatchDispositionSummary);
             //           xx = GetProtoString<UpdateCatchDispositionRequest>(updateCatchDispositionTotalRequest);
-            _logger.LogInformation("Sending total UpdateCatchDisposition. SimulationId={SimulationId}, SizeBytes={SizeBytes}", simulationId, updateCatchDispositionTotalRequest.CalculateSize());
 
             await _fisheriesAuthorityServiceClient.UpdateCatchDispositionAsync(updateCatchDispositionTotalRequest, current, cancellationToken: token);
             CatchDispositionUpdated?.Invoke(this, new CatchDispositionEventArgs(ecopathCatchDispositionSummary.CatchDispositionSummary, experimentEventArgs));

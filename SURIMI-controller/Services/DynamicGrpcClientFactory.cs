@@ -7,7 +7,7 @@ namespace SURIMI_controller.Services
 {
     public class DynamicGrpcClientFactory
     {
-        public static TClient CreateClient<TClient>(string address, ILogger<GrpcErrorDetailLoggingInterceptor> logger)
+        public static TClient CreateClient<TClient>(string address, ILoggerFactory loggerFactory)
             where TClient : ClientBase<TClient>
         {
             var channel = GrpcChannel.ForAddress(address, new GrpcChannelOptions
@@ -21,7 +21,9 @@ namespace SURIMI_controller.Services
                 }
             });
 
-            var invoker = channel.Intercept(new GrpcErrorDetailLoggingInterceptor(logger));
+            var invoker = channel.Intercept(
+                new GrpcCallLoggingInterceptor(loggerFactory.CreateLogger<GrpcCallLoggingInterceptor>()),
+                new GrpcErrorDetailLoggingInterceptor(loggerFactory.CreateLogger<GrpcErrorDetailLoggingInterceptor>()));
             return (TClient)Activator.CreateInstance(typeof(TClient), invoker)!;
         }
     }
