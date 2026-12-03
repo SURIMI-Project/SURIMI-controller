@@ -5,7 +5,6 @@ using SURIMI_controller.Models;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
 using System.Xml;
-using YamlDotNet.Core.Tokens;
 
 namespace SURIMI_controller.Services
 {
@@ -269,12 +268,15 @@ namespace SURIMI_controller.Services
             BiomassUpdated?.Invoke(this, new BiomassEventArgs(getBiomassResponseTotal.BiomassSummary, experimentEventArgs));
 
             var updateBiomassTotalRequest = CreateUpdateBiomassRequest(getBiomassResponseTotal);
+            _logger.LogInformation("Sending total UpdateBiomass. SimulationId={SimulationId}, SizeBytes={SizeBytes}", simulationId, updateBiomassTotalRequest.CalculateSize());
+
             await _fisheriesAuthorityServiceClient.UpdateBiomassAsync(updateBiomassTotalRequest, current, cancellationToken: token);
 
             var ecopathCatchDispositionSummary = await _ecopathServiceClient.GetCatchDispositionAsync(getCatchDispositionRequest, current, cancellationToken: token);
 
             var updateCatchDispositionTotalRequest = CreateUpdateCatchDispositionRequest(ecopathCatchDispositionSummary);
- //           xx = GetProtoString<UpdateCatchDispositionRequest>(updateCatchDispositionTotalRequest);
+            //           xx = GetProtoString<UpdateCatchDispositionRequest>(updateCatchDispositionTotalRequest);
+            _logger.LogInformation("Sending total UpdateCatchDisposition. SimulationId={SimulationId}, SizeBytes={SizeBytes}", simulationId, updateCatchDispositionTotalRequest.CalculateSize());
 
             await _fisheriesAuthorityServiceClient.UpdateCatchDispositionAsync(updateCatchDispositionTotalRequest, current, cancellationToken: token);
             CatchDispositionUpdated?.Invoke(this, new CatchDispositionEventArgs(ecopathCatchDispositionSummary.CatchDispositionSummary, experimentEventArgs));
@@ -287,7 +289,7 @@ namespace SURIMI_controller.Services
             // TODO: check start_date_time and end_date_time in the response, to make sure they are correct and consistent with the request and the current simulation step
 
             var ecopathUpdateSalesRequest = CreateUpdateSalesRequest(ecopathGetSalesResponse, current, endStepDateTime);
- //           xx = GetProtoString<UpdateSalesRequest>(ecopathUpdateSalesRequest);
+//            var xx = GetProtoString<UpdateSalesRequest>(ecopathUpdateSalesRequest);
 
             var marketUpdateSalesResponse = await _marketServiceClient.UpdateSalesAsync(ecopathUpdateSalesRequest, current, token);
 

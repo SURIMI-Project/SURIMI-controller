@@ -21,7 +21,7 @@ public class Program
         var useOtlpExporter = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
 
         builder.Services.AddOpenTelemetry()
-            .ConfigureResource(resource => resource.AddService(serviceName: "SURIMI-controller"))
+            .ConfigureResource(resource => resource.AddService(serviceName: "controller"))
             .WithTracing(tracing =>
             {
                 tracing

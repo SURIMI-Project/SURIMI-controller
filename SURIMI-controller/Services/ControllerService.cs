@@ -131,9 +131,9 @@ namespace SURIMI_controller.Services
                     GearCode = surimiContract.Standards?.GearCode ?? string.Empty,
                     LifeStage = surimiContract.Standards?.LifeStage ?? string.Empty,
                     MarketCode = surimiContract.Standards?.MarketCode ?? string.Empty,
-                    Currency = surimiContract.Standards?.Currency ?? string.Empty,
+                    CurrencyCode = surimiContract.Standards?.CurrencyCode ?? string.Empty,
                     CountryCode = surimiContract.Standards?.CountryCode ?? string.Empty,
-                    //CategoryCode = surimiContract.Standards?.CategoryCode ?? string.Empty,        TODO
+                    CategoryCode = surimiContract.Standards?.CategoryCode ?? string.Empty,
                     Measurements = new Grpc.Surimi.Measurement()
                     {
                         System = surimiContract.Standards?.Measurements?.System ?? string.Empty,

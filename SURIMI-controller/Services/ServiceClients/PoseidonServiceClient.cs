@@ -5,6 +5,16 @@ using Grpc.Surimi;
 
 namespace SURIMI_controller.Services
 {
+    /// <summary>
+    /// Calls Poseidon only for simulations initialised with POSEIDON fleet segments.
+    /// </summary>
+    /// <remarks>
+    /// When Poseidon is disabled, summary queries return explicit empty summaries with the
+    /// requested date interval. Protobuf leaves omitted message fields null: an absent catch
+    /// summary causes SimulationManager's request conversion to throw, while absent sales or
+    /// fishing-activity summaries cannot count as received contributions during aggregation.
+    /// Empty summaries represent no Poseidon activity, not missing simulation results.
+    /// </remarks>
     public class PoseidonServiceClient(GrpcClientFactory clientFactory, ILogger<PoseidonServiceClient> logger)
         : GrpcServiceClientBase<PoseidonServiceClient>(logger), IPoseidonServiceClient
     {
@@ -47,26 +57,65 @@ namespace SURIMI_controller.Services
             return _fisheryClient.FinaliseSimulationAsync(finaliseSimulationRequest, cancellationToken: cancellationToken).ResponseAsync;
         }
 
+        /// <summary>
+        /// Gets catch disposition, or an empty summary for the requested interval when Poseidon is disabled.
+        /// </summary>
+        /// <remarks>
+        /// The empty summary represents no Poseidon catches. Omitting it leaves a null protobuf
+        /// message that SimulationManager cannot convert to an update request.
+        /// </remarks>
         public Task<GetCatchDispositionResponse> GetCatchDispositionAsync(GetCatchDispositionRequest getCatchDispositionRequest, DateTime current, CancellationToken cancellationToken)
         {
             if (!IsPoseidonEnabled(getCatchDispositionRequest.SimulationId))
-                return Task.FromResult(new GetCatchDispositionResponse() { SimulationId = getCatchDispositionRequest.SimulationId });
+                return Task.FromResult(new GetCatchDispositionResponse
+                {
+                    SimulationId = getCatchDispositionRequest.SimulationId,
+                    StartDateTime = getCatchDispositionRequest.StartDateTime,
+                    EndDateTime = getCatchDispositionRequest.EndDateTime,
+                    CatchDispositionSummary = new CatchDispositionSummary()
+                });
             LogStep(getCatchDispositionRequest.SimulationId, current);
             return _fisheryClient.GetCatchDispositionAsync(getCatchDispositionRequest, cancellationToken: cancellationToken).ResponseAsync;
         }
 
+        /// <summary>
+        /// Gets fishing activity, or an empty summary for the requested interval when Poseidon is disabled.
+        /// </summary>
+        /// <remarks>
+        /// An explicit empty summary counts as a received contribution during aggregation;
+        /// a null summary would leave the simulation's contribution pending.
+        /// </remarks>
         public Task<GetFishingActivityResponse> GetFishingActivityAsync(GetFishingActivityRequest fishingActivityRequest, DateTime current, CancellationToken cancellationToken)
         {
             if (!IsPoseidonEnabled(fishingActivityRequest.SimulationId))
-                return Task.FromResult(new GetFishingActivityResponse() { SimulationId = fishingActivityRequest.SimulationId });
+                return Task.FromResult(new GetFishingActivityResponse
+                {
+                    SimulationId = fishingActivityRequest.SimulationId,
+                    StartDateTime = fishingActivityRequest.StartDateTime,
+                    EndDateTime = fishingActivityRequest.EndDateTime,
+                    FishingActivitySummary = new FishingActivitySummary()
+                });
             LogStep(fishingActivityRequest.SimulationId, current);
             return _fisheryClient.GetFishingActivityAsync(fishingActivityRequest, cancellationToken: cancellationToken).ResponseAsync;
         }
 
+        /// <summary>
+        /// Gets sales, or an empty summary for the requested interval when Poseidon is disabled.
+        /// </summary>
+        /// <remarks>
+        /// The empty summary represents no Poseidon sales and can be forwarded to Market
+        /// and counted as a received contribution during aggregation, unlike a null summary.
+        /// </remarks>
         public Task<GetSalesResponse> GetSalesAsync(GetSalesRequest getSalesRequest, DateTime current, CancellationToken cancellationToken)
         {
             if (!IsPoseidonEnabled(getSalesRequest.SimulationId))
-                return Task.FromResult(new GetSalesResponse() { SimulationId = getSalesRequest.SimulationId });
+                return Task.FromResult(new GetSalesResponse
+                {
+                    SimulationId = getSalesRequest.SimulationId,
+                    StartDateTime = getSalesRequest.StartDateTime,
+                    EndDateTime = getSalesRequest.EndDateTime,
+                    SalesSummary = new SalesSummary()
+                });
             LogStep(getSalesRequest.SimulationId, current);
             return _fisheryClient.GetSalesAsync(getSalesRequest, cancellationToken: cancellationToken).ResponseAsync;
         }
