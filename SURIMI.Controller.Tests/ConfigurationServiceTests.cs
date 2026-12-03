@@ -42,7 +42,7 @@ namespace SURIMI_controller.ConfigurationService.Tests
       gear_code: ISSCFG
       life_stage: dwc:lifeStage
       market_code: UN/LOCODE
-      currency: ISO 4217
+      currency_code: ISO 4217
       country_code: ISO 3166-1 alpha-3
       measurements:
         system: SI

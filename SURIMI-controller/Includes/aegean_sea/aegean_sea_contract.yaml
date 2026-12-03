@@ -21,7 +21,7 @@ standards:
   date_and_time: ISO 8601
   species_code: SURIMI_AegeanSea_Species
   market_code: SURIMI_AegeanSea_Market
-  currency: ISO 4217
+  currency_code: ISO 4217
   country_code: ISO 3166-1 alpha-3
   measurements:
     system: SI
@@ -32,7 +32,7 @@ items:
   markets:
   - market_code: EU
   price_categories:
-  - category_code: Fresh - Whole
+  - category_code: ALL
   currencies:
   - currency_code: EUR
   species:
