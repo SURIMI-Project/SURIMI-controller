@@ -1,8 +1,6 @@
 using Eii.BlobStore;
 using Eii.BlobStore.S3;
 using Grpc.Surimi;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
 using SURIMI.Common.gRPC;
 using SURIMI.Common.gRPC.Services;
 using SURIMI.Common.Services;
@@ -18,31 +16,7 @@ public class Program
         var builder = WebApplication.CreateBuilder(args);
         builder.AddServiceDefaults();
 
-        var useOtlpExporter = builder.Configuration["OTEL_EXPORTER_OTLP_ENDPOINT"];
-
-        builder.Services.AddOpenTelemetry()
-            .ConfigureResource(resource => resource.AddService(serviceName: "controller"))
-            .WithTracing(tracing =>
-            {
-                tracing
-                    .AddAspNetCoreInstrumentation(options =>
-                    {
-                        options.RecordException = true;
-                    })
-                    .AddHttpClientInstrumentation(options =>
-                    {
-                        options.RecordException = true;
-                    })
-                    .AddGrpcClientInstrumentation();
-
-                if (!string.IsNullOrEmpty(useOtlpExporter))
-                {
-                    tracing.AddOtlpExporter(otlpOptions =>
-                    {
-                        otlpOptions.Endpoint = new Uri(useOtlpExporter);
-                    });
-                }
-            });
+        builder.ConfigureOpenTelemetry();
 
         builder.Services.AddSingleton<IBlobStore>(sp =>
         {
@@ -79,6 +53,7 @@ public class Program
         AddConfiguredGrpcClient<FisheriesAuthorityService.FisheriesAuthorityServiceClient>("FisheriesAuthority", "FISHERIES_AUTHORITY_URL");
         AddConfiguredGrpcClient<OutputCreatorService.OutputCreatorServiceClient>("OutputCreator", "OUTPUT_CREATOR_URL");
 
+        builder.Services.AddSingleton<GrpcCallLoggingInterceptor>();
         builder.Services.AddSingleton<GrpcErrorDetailLoggingInterceptor>();
         builder.Services.Configure<ExperimentManagerOptions>(o =>
         {
@@ -100,7 +75,6 @@ public class Program
         builder.Services.AddTransient<ProtocolVersionService>();
         builder.Services.AddTransient<VaultService>();
 
-        builder.Logging.ClearProviders();
         builder.Services.AddLogging(opt =>
         {
             opt.AddSimpleConsole(c =>
@@ -140,6 +114,7 @@ public class Program
 
 
             registration
+                .AddInterceptor<GrpcCallLoggingInterceptor>()
                 .AddInterceptor<GrpcErrorDetailLoggingInterceptor>()
                 // Remove the Aspire standard resilience pipeline (AttemptTimeout, Polly retry, circuit breaker).
                 // gRPC clients use their own retry via ServiceConfig and are long-lived by design.
