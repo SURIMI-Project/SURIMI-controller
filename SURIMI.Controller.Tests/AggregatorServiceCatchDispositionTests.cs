@@ -17,7 +17,7 @@ namespace SURIMI.Controller.Tests
         public void AddAggregateCatchDisposition_WithNullList_ShouldReturnEmptyStatistics()
         {
             // Arrange
-            List<CatchDispositionSummary?> summaries = null;
+            List<CatchDispositionSummary?> summaries = null!;
 
             // Act
             var result = _service.AddAggregateCatchDisposition(summaries);

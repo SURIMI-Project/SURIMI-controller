@@ -33,7 +33,7 @@ namespace SURIMI.Controller.Tests
             if (initialise)
             {
                 var tasks = new List<Task<InitialiseSimulationResponse>>();
-                _sut.AddInitialise(tasks, new InitialiseSimulationRequest
+                _ = _sut.AddInitialise(tasks, new InitialiseSimulationRequest
                 {
                     SimulationId = simulationId,
                     Simulation = new Simulation()
@@ -99,7 +99,7 @@ namespace SURIMI.Controller.Tests
             _fisheryClient.Setup(c => c.InitialiseSimulationAsync(initialise, null, null, It.IsAny<CancellationToken>()))
                 .Returns(CreateCall(new InitialiseSimulationResponse { SimulationId = simulationId }));
             var tasks = new List<Task<InitialiseSimulationResponse>>();
-            _sut.AddInitialise(tasks, initialise);
+            _ = _sut.AddInitialise(tasks, initialise);
             await Task.WhenAll(tasks);
             using var cts = new CancellationTokenSource();
             var start = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc);

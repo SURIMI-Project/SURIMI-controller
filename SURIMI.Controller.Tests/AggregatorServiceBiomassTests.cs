@@ -17,7 +17,7 @@ namespace SURIMI.Controller.Tests
         public void AddAggregateBiomass_WithNullList_ShouldReturnEmptyStatistics()
         {
             // Arrange
-            List<BiomassSummary?> biomassSummaries = null;
+            List<BiomassSummary?> biomassSummaries = null!;
 
             // Act
             var result = _service.AddAggregateBiomass(biomassSummaries);

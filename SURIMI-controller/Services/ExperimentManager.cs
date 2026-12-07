@@ -162,6 +162,30 @@ namespace SURIMI_controller.Services
                 _logger.LogError(ex, "Exception in running simulations for ExperimentId={ExperimentId}. Message={Message}", request.ExperimentId, ex.Message);
                 throw;
             }
+            finally
+            {
+                // All runs have ended, so no more events will arrive. Release any date buckets that can
+                // never complete (e.g. because a simulation failed) so their summaries can be collected.
+                ClearPendingSummaries(experiment);
+            }
+        }
+
+        /// <summary>
+        /// Drops all per-date buckets of <paramref name="experiment"/> that are still waiting for simulations to report in.
+        /// </summary>
+        public static void ClearPendingSummaries(Experiment experiment)
+        {
+            lock (experiment.Lock)
+            {
+                experiment.BiomassSummary.Clear();
+                experiment.CatchDispositionSummary.Clear();
+                experiment.FishingActivitySummary.Clear();
+                experiment.SalesSummary.Clear();
+                experiment.SpeciesPriceSummary.Clear();
+                experiment.SimulateStepCalled.Clear();
+                experiment.SimulationFinalisedCalled.Clear();
+                experiment.SimulationCancelledCalled.Clear();
+            }
         }
 
         /// <summary>
@@ -262,7 +286,6 @@ namespace SURIMI_controller.Services
                 {
                     // Get stock assessment from CMSY
                     var stockAssessmentResponse = await _cmsyServiceClient.GetStockAssessmentAsync(new GetStockAssessmentRequest() { ExperimentId = experimentId }, token);
-                    var xxx = GetProtoString<GetStockAssessmentResponse>(stockAssessmentResponse);
 
                     // send it to the output-creator
                     // TODO: Enable this!
@@ -570,8 +593,9 @@ namespace SURIMI_controller.Services
                         TaskContinuationOptions.OnlyOnFaulted);
             }
         }
-        private string GetProtoString<T>(object obj)
+        private static string GetProtoString<T>(object obj)
         {
+#if DEBUG
             System.Text.Json.JsonSerializerOptions jsonOptions = new()
             {
                 WriteIndented = true,
@@ -583,6 +607,9 @@ namespace SURIMI_controller.Services
 
             resultaat = resultaat.Replace("unit_", "unit");
             return resultaat;
+#else
+            return string.Empty;
+#endif
         }
     }
 }

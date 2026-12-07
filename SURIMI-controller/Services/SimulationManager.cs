@@ -64,7 +64,7 @@ namespace SURIMI_controller.Services
                 IsMseRun = isMseRun,
             };
 
-            var xx = GetProtoString<InitialiseSimulationRequest>(initRequest);
+            //            var xx = GetProtoString<InitialiseSimulationRequest>(initRequest);
 
             var simulationInitialisationTasks = new List<Task<InitialiseSimulationResponse>>();
 
@@ -235,7 +235,7 @@ namespace SURIMI_controller.Services
             SpeciesPriceUpdated?.Invoke(this, new SpeciesPriceEventArgs(speciesPriceResponse.SpeciesPriceSummary, experimentEventArgs));
 
             var updatePriceRequest = CreateUpdateSpeciesPricesRequest(speciesPriceResponse);
-            var xxx = GetProtoString<UpdateSpeciesPricesRequest>(updatePriceRequest);
+//            var xxx = GetProtoString<UpdateSpeciesPricesRequest>(updatePriceRequest);
 
             await _poseidonServiceClient.UpdateSpeciesPricesAsync(updatePriceRequest, current, cancellationToken: token);
             await _ecopathServiceClient.UpdateSpeciesPricesAsync(updatePriceRequest, current, cancellationToken: token);
@@ -282,7 +282,6 @@ namespace SURIMI_controller.Services
             var getSalesRequest = CreateGetSalesRequest(simulationId, current, endStepDateTime);
 
             var ecopathGetSalesResponse = await _ecopathServiceClient.GetSalesAsync(getSalesRequest, current, cancellationToken: token);
-            SalesUpdated?.Invoke(this, new SalesEventArgs(ecopathGetSalesResponse.SalesSummary, experimentEventArgs));
 
             // TODO: check start_date_time and end_date_time in the response, to make sure they are correct and consistent with the request and the current simulation step
 
@@ -292,7 +291,7 @@ namespace SURIMI_controller.Services
             var marketUpdateSalesResponse = await _marketServiceClient.UpdateSalesAsync(ecopathUpdateSalesRequest, current, token);
 
             var poseidonGetSalesResponse = await _poseidonServiceClient.GetSalesAsync(getSalesRequest, current, cancellationToken: token);
-            SalesUpdated?.Invoke(this, new SalesEventArgs(poseidonGetSalesResponse.SalesSummary, experimentEventArgs));
+            SalesUpdated?.Invoke(this, new SalesEventArgs(CombineSummaries(ecopathGetSalesResponse.SalesSummary, poseidonGetSalesResponse.SalesSummary), experimentEventArgs));
 
             var poseidonUpdateSalesRequest = CreateUpdateSalesRequest(poseidonGetSalesResponse, current, endStepDateTime);
  //           xx = GetProtoString<UpdateSalesRequest>(poseidonUpdateSalesRequest);
@@ -301,10 +300,8 @@ namespace SURIMI_controller.Services
 
             var fishingActivityRequest = CreateGetFishingActivityRequest(simulationId, current, endStepDateTime);
             var fishingActivityEcopathResponse = await _ecopathServiceClient.GetFishingActivityAsync(fishingActivityRequest, current, cancellationToken: token);
-            FishingActivityUpdated?.Invoke(this, new FishingActivityEventArgs(fishingActivityEcopathResponse.FishingActivitySummary, experimentEventArgs));
-
             var fishingActivityPoseidonResponse = await _poseidonServiceClient.GetFishingActivityAsync(fishingActivityRequest, current, cancellationToken: token);
-            FishingActivityUpdated?.Invoke(this, new FishingActivityEventArgs(fishingActivityPoseidonResponse.FishingActivitySummary, experimentEventArgs));
+            FishingActivityUpdated?.Invoke(this, new FishingActivityEventArgs(CombineSummaries(fishingActivityEcopathResponse.FishingActivitySummary, fishingActivityPoseidonResponse.FishingActivitySummary), experimentEventArgs));
 
             await _marketServiceClient.SimulateStepAsync(simulationStepRequest, current, token);
             SimulateStep?.Invoke(this, experimentEventArgs);
@@ -329,6 +326,19 @@ namespace SURIMI_controller.Services
                 EndDateTime = regulationsResponse.EndDateTime,
                 RegulationsSummary = regulationsResponse.RegulationsSummary
             };
+        }
+
+        /// <summary>
+        /// Combines the Ecopath and Poseidon summaries of one simulation step into a single summary
+        /// (repeated fields are concatenated), so the experiment aggregation receives exactly one
+        /// contribution per simulation per date. Entries remain distinguishable by FleetSegment.Model.
+        /// </summary>
+        public static T CombineSummaries<T>(T? first, T? second) where T : class, Google.Protobuf.IMessage<T>, new()
+        {
+            var combined = new T();
+            if (first != null) combined.MergeFrom(first);
+            if (second != null) combined.MergeFrom(second);
+            return combined;
         }
 
         private string GetProtoString<T>(object obj)
