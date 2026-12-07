@@ -14,9 +14,19 @@ The solution contains the following projects:
 ## Simulation Architecture
 [See detailed documentation](docs/simulation-architecture.md)
 
+Simulations without POSEIDON fleet segments skip Poseidon calls. The client returns explicit empty catch-disposition, fishing-activity, and sales summaries with the requested date interval so downstream processing and aggregation can continue.
+
 ## Harvest control rules
 
 The GUI loads the default harvest control rules for the selected scenario from the controller. Select **Add HCR** to open the rules dialog, select the species rows to include in an experiment and, if needed, edit their biomass limit, biomass base, and maximum fishing mortality. Close the dialog to return to the form; the count shows the selected rows. Unselected rows are not sent. Changing the scenario or submitting an experiment reloads the defaults and clears the selections.
+
+## Outgoing gRPC logging
+
+`GrpcCallLoggingInterceptor` logs each asynchronous or blocking unary RPC after completion with the RPC service/method (without the protobuf package prefix), outcome, request size in decimal MB (1,000,000 bytes), and client-observed duration. Messages look like `FisheryService/InitialiseSimulation finished with OK. Request: 0 MB; Duration: 00:00:05`. MB and seconds are rounded to whole numbers; duration uses `hh:mm:ss` with a day prefix for durations of 24 hours or more. Structured properties include the full-precision `RequestSizeMB` and rounded `Duration` TimeSpan. Size is the uncompressed protobuf payload, excluding transport headers; duration includes transport and waiting for the response, not just server execution. Failed and cancelled response tasks are measured without suppressing their exceptions; the existing error interceptor retains detailed failure logging and informational cancellation logging.
+
+The interceptor is attached to centrally registered clients and `DynamicGrpcClientFactory` clients. The dynamic factory accepts an `ILoggerFactory` to create both interceptor loggers. Existing `LogStep` entries remain separate experiment-progress logs, preserving IDs and simulation dates. Disabled services returning local responses generate no RPC measurement. Streaming calls are not measured.
+
+The controller and GUI call the shared `builder.ConfigureOpenTelemetry()` extension, which uses `OTEL_SERVICE_NAME` with a fallback to `builder.Environment.ApplicationName`, to register OpenTelemetry logging and tracing, and export logs when `OTEL_EXPORTER_OTLP_ENDPOINT` is configured (automatically supplied when launched through `SURIMI.AppHost`). Aspire's Structured logs view receives the message template properties, formatted message, and scopes via OTLP; console output alone does not populate that view. `OTEL_SERVICE_NAME` is preserved so telemetry is associated with the Aspire resource. Do not clear the logging providers after registering OpenTelemetry. The shared `AddServiceDefaults()` currently configures health checks, discovery, and resilience, but not telemetry logging.
 
 ## Contract sync
 

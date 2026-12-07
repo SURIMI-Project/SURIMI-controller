@@ -32,7 +32,7 @@ items:
   markets:
   - market_code: EU
   price_categories:
-  - category_code: Fresh - Whole
+  - category_code: ALL
   currencies:
   - currency_code: EUR
   species:

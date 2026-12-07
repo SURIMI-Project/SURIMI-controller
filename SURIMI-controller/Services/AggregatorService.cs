@@ -44,15 +44,17 @@ namespace SURIMI_controller.Services
                     .Species;
 
                 var gridStats = new BiomassGridStatistics { Species = speciesObj };
+                var cellIndexes = validSummaries
+                    .Select(s => IndexCells(s.BiomassGrids
+                        .Where(g => g.Species?.SpeciesCode == speciesCode)
+                        .SelectMany(g => g.BiomassCells),
+                        static c => (c.Latitude, c.Longitude)))
+                    .ToArray();
 
                 foreach (var (lat, lon) in allCellLocations)
                 {
-                    var values = validSummaries
-                        .Select(s => s.BiomassGrids
-                            .Where(g => g.Species?.SpeciesCode == speciesCode)
-                            .SelectMany(g => g.BiomassCells)
-                            .FirstOrDefault(c => c.Latitude == lat && c.Longitude == lon))
-                        .Select(c => c?.Biomass ?? 0.0)
+                    var values = cellIndexes
+                        .Select(index => index.GetValueOrDefault((lat, lon))?.Biomass ?? 0.0)
                         .OrderBy(v => v)
                         .ToArray();
 
@@ -110,14 +112,17 @@ namespace SURIMI_controller.Services
                     Species = gridKey.Species,
                     FleetSegment = gridKey.FleetSegment
                 };
+                var cellIndexes = validSummaries
+                    .Select(s => IndexCells(s.DispositionGrids
+                        .Where(matchingGrids)
+                        .SelectMany(g => g.DispositionCells),
+                        static c => (c.Latitude, c.Longitude)))
+                    .ToArray();
 
                 foreach (var (lat, lon) in allCellLocations)
                 {
-                    var cells = validSummaries
-                        .Select(s => s.DispositionGrids
-                            .Where(matchingGrids)
-                            .SelectMany(g => g.DispositionCells)
-                            .FirstOrDefault(c => c.Latitude == lat && c.Longitude == lon))
+                    var cells = cellIndexes
+                        .Select(index => index.GetValueOrDefault((lat, lon)))
                         .ToList();
 
                     var grossCatch = cells.Select(c => c?.GrossCatch ?? 0.0).OrderBy(v => v).ToArray();
@@ -153,6 +158,21 @@ namespace SURIMI_controller.Services
             }
 
             return result;
+        }
+
+        private static Dictionary<(double Latitude, double Longitude), TCell> IndexCells<TCell>(
+            IEnumerable<TCell> cells, Func<TCell, (double Latitude, double Longitude)> getLocation)
+        {
+            var index = new Dictionary<(double Latitude, double Longitude), TCell>();
+            foreach (var cell in cells)
+            {
+                var location = getLocation(cell);
+                // NaN never matched the original coordinate equality checks.
+                if (!double.IsNaN(location.Latitude) && !double.IsNaN(location.Longitude))
+                    index.TryAdd(location, cell);
+            }
+
+            return index;
         }
 
         public FishingActivityStatisticsSummary AddAggregateFishingActivity(List<FishingActivitySummary?> fishingActivitySummaries)
