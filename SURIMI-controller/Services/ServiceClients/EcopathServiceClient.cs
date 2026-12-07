@@ -1,7 +1,6 @@
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
 using Grpc.Surimi;
-using SURIMI.Datamodel;
 
 namespace SURIMI_controller.Services
 {

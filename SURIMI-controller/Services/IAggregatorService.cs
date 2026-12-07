@@ -1,5 +1,4 @@
 ﻿using Grpc.Surimi;
-using SURIMI_controller.Models;
 
 namespace SURIMI_controller.Services
 {

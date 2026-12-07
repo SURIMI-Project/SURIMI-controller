@@ -1,7 +1,6 @@
 ﻿using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Surimi;
-using Microsoft.AspNetCore.Identity.Data;
 using SURIMI_controller.Models;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;

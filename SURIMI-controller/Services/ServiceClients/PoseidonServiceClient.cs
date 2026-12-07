@@ -1,7 +1,7 @@
-using System.Collections.Concurrent;
 using Grpc.Core;
 using Grpc.Net.ClientFactory;
 using Grpc.Surimi;
+using System.Collections.Concurrent;
 
 namespace SURIMI_controller.Services
 {

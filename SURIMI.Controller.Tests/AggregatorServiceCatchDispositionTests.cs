@@ -1,6 +1,6 @@
-﻿using Grpc.Surimi;
+﻿using FluentAssertions;
+using Grpc.Surimi;
 using SURIMI_controller.Services;
-using FluentAssertions;
 
 namespace SURIMI.Controller.Tests
 {

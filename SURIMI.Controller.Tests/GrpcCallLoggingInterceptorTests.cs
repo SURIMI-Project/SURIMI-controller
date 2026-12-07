@@ -1,10 +1,10 @@
-using System.Diagnostics;
 using Google.Protobuf;
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Core.Interceptors;
 using Microsoft.Extensions.Logging;
 using SURIMI_controller.Services;
+using System.Diagnostics;
 
 namespace SURIMI.Controller.Tests
 {
