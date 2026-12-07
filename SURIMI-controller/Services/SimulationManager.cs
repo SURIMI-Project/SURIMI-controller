@@ -1,6 +1,7 @@
 ﻿using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Surimi;
+using Microsoft.AspNetCore.Identity.Data;
 using SURIMI_controller.Models;
 using System.Collections.Concurrent;
 using System.Text.RegularExpressions;
@@ -235,7 +236,7 @@ namespace SURIMI_controller.Services
             SpeciesPriceUpdated?.Invoke(this, new SpeciesPriceEventArgs(speciesPriceResponse.SpeciesPriceSummary, experimentEventArgs));
 
             var updatePriceRequest = CreateUpdateSpeciesPricesRequest(speciesPriceResponse);
-            var xxx = GetProtoString<UpdateSpeciesPricesRequest>(updatePriceRequest);
+            //var xxx = GetProtoString<UpdateSpeciesPricesRequest>(updatePriceRequest);
 
             await _poseidonServiceClient.UpdateSpeciesPricesAsync(updatePriceRequest, current, cancellationToken: token);
             await _ecopathServiceClient.UpdateSpeciesPricesAsync(updatePriceRequest, current, cancellationToken: token);
@@ -331,8 +332,9 @@ namespace SURIMI_controller.Services
             };
         }
 
-        private string GetProtoString<T>(object obj)
+        private static string GetProtoString<T>(object obj)
         {
+#if DEBUG
             System.Text.Json.JsonSerializerOptions jsonOptions = new()
             {
                 WriteIndented = true,
@@ -344,6 +346,9 @@ namespace SURIMI_controller.Services
 
             resultaat = resultaat.Replace("unit_", "unit");
             return resultaat;
+#else
+            return string.Empty;
+#endif
         }
 
         public static DateTime AddStepSize(DateTime current, string input)

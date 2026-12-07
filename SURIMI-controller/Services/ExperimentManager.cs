@@ -262,7 +262,7 @@ namespace SURIMI_controller.Services
                 {
                     // Get stock assessment from CMSY
                     var stockAssessmentResponse = await _cmsyServiceClient.GetStockAssessmentAsync(new GetStockAssessmentRequest() { ExperimentId = experimentId }, token);
-                    var xxx = GetProtoString<GetStockAssessmentResponse>(stockAssessmentResponse);
+                    //var xxx = GetProtoString<GetStockAssessmentResponse>(stockAssessmentResponse);
 
                     // send it to the output-creator
                     // TODO: Enable this!
@@ -570,8 +570,9 @@ namespace SURIMI_controller.Services
                         TaskContinuationOptions.OnlyOnFaulted);
             }
         }
-        private string GetProtoString<T>(object obj)
+        private static string GetProtoString<T>(object obj)
         {
+#if DEBUG
             System.Text.Json.JsonSerializerOptions jsonOptions = new()
             {
                 WriteIndented = true,
@@ -583,6 +584,9 @@ namespace SURIMI_controller.Services
 
             resultaat = resultaat.Replace("unit_", "unit");
             return resultaat;
+#else
+            return string.Empty;
+#endif
         }
     }
 }
