@@ -188,7 +188,7 @@ namespace SURIMI_controller.Services
                         (surimiContract.Items?.Currencies ?? Enumerable.Empty<SURIMI.Datamodel.Currency>())
                             .Select(m => new Grpc.Surimi.Currency()
                             {
-                                Code = m.CurrencyCode ?? string.Empty
+                                CurrencyCode = m.CurrencyCode ?? string.Empty
                             })
                     },
                     PriceCategories =
