@@ -81,6 +81,67 @@ namespace SURIMI.Controller.Tests
             (await act.Should().ThrowAsync<RpcException>()).Which.Should().BeSameAs(failure);
         }
 
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public async Task CancelSimulationAsync_RepeatedRequests_CleansUpAndRaisesEventOnce(bool concurrent)
+        {
+            // Arrange
+            var manager = await CreateInitialisedManagerAsync();
+            var stepStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var cancelledEvents = new List<SURIMI_controller.Models.ExperimentEventArgs>();
+            manager.SimulationCancelled += (_, e) => cancelledEvents.Add(e);
+            _fisheriesAuthority
+                .Setup(c => c.GetRegulationsAsync(It.IsAny<GetRegulationsRequest>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+                .Returns(async (GetRegulationsRequest request, DateTime date, CancellationToken token) =>
+                {
+                    stepStarted.SetResult();
+                    await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                    return new GetRegulationsResponse();
+                });
+            var runTask = manager.RunSimulationAsync(SimulationId, "scenario", new RegulationDefinitionsSummary(), CancellationToken.None);
+
+            // Act
+            await stepStarted.Task.WaitAsync(TimeSpan.FromSeconds(10));
+            if (concurrent)
+            {
+                await Task.WhenAll(Enumerable.Range(0, 10)
+                    .Select(_ => Task.Run(() => manager.CancelSimulationAsync(SimulationId))));
+            }
+            else
+            {
+                await manager.CancelSimulationAsync(SimulationId);
+                await manager.CancelSimulationAsync(SimulationId);
+            }
+            await runTask.WaitAsync(TimeSpan.FromSeconds(10));
+            await manager.CancelSimulationAsync(SimulationId);
+
+            // Assert
+            VerifyDownstreamSimulationCancelled();
+            var cancelled = cancelledEvents.Should().ContainSingle().Subject;
+            cancelled.ExperimentId.Should().Be(ExperimentId);
+            cancelled.SimulationId.Should().Be(SimulationId);
+            cancelled.Token.Should().Be(CancellationToken.None);
+        }
+
+        [Theory]
+        [InlineData("unknown", "It is not found")]
+        [InlineData(SimulationId, "It is not started")]
+        public async Task CancelSimulationAsync_InvalidSimulation_StillRejectsRequest(string simulationId, string detail)
+        {
+            // Arrange
+            var manager = await CreateInitialisedManagerAsync();
+
+            // Act
+            var act = () => manager.CancelSimulationAsync(simulationId);
+
+            // Assert
+            var exception = (await act.Should().ThrowAsync<RpcException>()).Which;
+            exception.StatusCode.Should().Be(StatusCode.Internal);
+            exception.Status.Detail.Should().Contain(detail);
+            _ecopath.Verify(c => c.CancelSimulationAsync(It.IsAny<CancelSimulationRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+        }
+
         [Fact]
         public async Task RunSimulationAsync_ExperimentCancelledMidCall_CancelsDownstreamAndRaisesSimulationCancelled()
         {

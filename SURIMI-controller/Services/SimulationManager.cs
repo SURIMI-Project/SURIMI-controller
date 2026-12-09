@@ -206,24 +206,41 @@ namespace SURIMI_controller.Services
             }
         }
 
+        /// <summary>
+        /// Requests cancellation once; repeated requests for a canceled simulation are harmless.
+        /// Downstream cleanup and the cancellation event remain owned by the running simulation.
+        /// </summary>
         public Task CancelSimulationAsync(string simulationId)
         {
-            if (_simulations.ContainsKey(simulationId) == false)
+            if (!_simulations.TryGetValue(simulationId, out var simulation))
             {
                 throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not found"));
             }
 
-            if (_simulations[simulationId].Cts == null)
+            CancellationTokenSource cts;
+            lock (simulation)
             {
-                throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not started"));
+                if (simulation.Status == "Canceled")
+                {
+                    _logger.LogInformation("Cancellation already requested for simulation {SimulationId}", simulationId);
+                    return Task.CompletedTask;
+                }
+
+                if (simulation.Cts == null)
+                {
+                    throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not started"));
+                }
+
+                if (simulation.Status != "Running")
+                {
+                    throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. Its status is '{simulation.Status}'"));
+                }
+
+                simulation.Status = "Canceled";
+                cts = simulation.Cts;
             }
 
-            if (_simulations[simulationId].Status != "Running")
-            {
-                throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. Its status is '{_simulations[simulationId].Status}'"));
-            }
-            _simulations[simulationId].Status = "Canceled";
-            _simulations[simulationId].Cts?.Cancel();
+            cts.Cancel();
             return Task.CompletedTask;
         }
 
