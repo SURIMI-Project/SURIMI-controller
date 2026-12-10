@@ -236,9 +236,9 @@ namespace SURIMI_controller.Services
             {
                 var currency = validSummaries
                     .SelectMany(s => s.MarketSales)
-                    .First(m => m.MarketCode == marketCode).Currency;
+                    .First(m => m.MarketCode == marketCode).CurrencyCode;
 
-                var marketStats = new MarketSalesStatistics { MarketCode = marketCode, Currency = currency };
+                var marketStats = new MarketSalesStatistics { MarketCode = marketCode, CurrencyCode = currency };
 
                 var allSaleKeys = validSummaries
                     .SelectMany(s => s.MarketSales.Where(m => m.MarketCode == marketCode).SelectMany(m => m.Sales))
@@ -311,7 +311,7 @@ namespace SURIMI_controller.Services
 
             var allPriceKeys = validSummaries
                 .SelectMany(s => s.SpeciesPrices)
-                .DistinctBy(p => (p.Species?.SpeciesCode, p.CategoryCode, p.MarketCode, p.Currency))
+                .DistinctBy(p => (p.Species?.SpeciesCode, p.CategoryCode, p.MarketCode, p.CurrencyCode))
                 .ToList();
 
             foreach (var priceKey in allPriceKeys)
@@ -321,7 +321,7 @@ namespace SURIMI_controller.Services
                         .FirstOrDefault(p => p.Species?.SpeciesCode == priceKey.Species?.SpeciesCode
                             && p.CategoryCode == priceKey.CategoryCode
                             && p.MarketCode == priceKey.MarketCode
-                            && p.Currency == priceKey.Currency))
+                            && p.CurrencyCode == priceKey.CurrencyCode))
                     .Select(p => p?.Price ?? 0.0)
                     .OrderBy(v => v)
                     .ToArray();
@@ -331,7 +331,7 @@ namespace SURIMI_controller.Services
                     Species = priceKey.Species,
                     CategoryCode = priceKey.CategoryCode,
                     MarketCode = priceKey.MarketCode,
-                    Currency = priceKey.Currency,
+                    CurrencyCode = priceKey.CurrencyCode,
                     Price = new DoubleStatistics
                     {
                         Mean = Statistics.Mean(values),

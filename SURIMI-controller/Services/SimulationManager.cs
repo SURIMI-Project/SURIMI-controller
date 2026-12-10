@@ -156,16 +156,11 @@ namespace SURIMI_controller.Services
                 _logger.LogInformation("Simulation {SimulationId} is finished", simulationId);
                 SimulationFinalised?.Invoke(this, new ExperimentEventArgs(simulation.ExperimentId, simulationId, end, cts.Token));
             }
-            catch (RpcException ex) when (ex.InnerException is OperationCanceledException)
+            catch (Exception ex) when (cts.IsCancellationRequested
+                                       && ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled } or RpcException { InnerException: OperationCanceledException })
             {
                 // cancel the simulation — use CancellationToken.None because cts is already cancelled at this point
-                var cancelRequest = CreateCancelRequest(simulationId);
-
-                await Task.WhenAll(
-                    _poseidonServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
-                    _ecopathServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
-                    _marketServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
-                    _fisheriesAuthorityServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None));
+                await CancelDownstreamSimulationAsync(simulationId);
 
                 simulation.Status = "Canceled";
                 _logger.LogInformation("Simulation {SimulationId} is canceled", simulationId);
@@ -176,34 +171,76 @@ namespace SURIMI_controller.Services
                 simulation.Status = "Error";
                 _logger.LogError(ex, "{SimulationId} encountered RpcException. StatusCode: {StatusCode}, Method: {Method}",
                         simulationId, ex.StatusCode, ex.Status.Detail);
+                await TryCancelDownstreamSimulationAsync(simulationId);
                 throw;
             }
             catch (Exception ex)
             {
                 simulation.Status = "Error";
                 _logger.LogError(ex, "{SimulationId} encountered an Exception", simulationId);
+                await TryCancelDownstreamSimulationAsync(simulationId);
                 throw;
             }
         }
 
+        private Task CancelDownstreamSimulationAsync(string simulationId)
+        {
+            var cancelRequest = CreateCancelRequest(simulationId);
+            return Task.WhenAll(
+                _poseidonServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
+                _ecopathServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
+                _marketServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None),
+                _fisheriesAuthorityServiceClient.CancelSimulationAsync(cancelRequest, CancellationToken.None));
+        }
+
+        /// <summary>Best-effort cleanup of a failed simulation; never throws so the original failure is preserved.</summary>
+        private async Task TryCancelDownstreamSimulationAsync(string simulationId)
+        {
+            try
+            {
+                await CancelDownstreamSimulationAsync(simulationId);
+            }
+            catch (Exception cleanupEx)
+            {
+                _logger.LogWarning(cleanupEx, "{SimulationId} could not be cancelled at the downstream services after a failure", simulationId);
+            }
+        }
+
+        /// <summary>
+        /// Requests cancellation once; repeated requests for a canceled simulation are harmless.
+        /// Downstream cleanup and the cancellation event remain owned by the running simulation.
+        /// </summary>
         public Task CancelSimulationAsync(string simulationId)
         {
-            if (_simulations.ContainsKey(simulationId) == false)
+            if (!_simulations.TryGetValue(simulationId, out var simulation))
             {
                 throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not found"));
             }
 
-            if (_simulations[simulationId].Cts == null)
+            CancellationTokenSource cts;
+            lock (simulation)
             {
-                throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not started"));
+                if (simulation.Status == "Canceled")
+                {
+                    _logger.LogInformation("Cancellation already requested for simulation {SimulationId}", simulationId);
+                    return Task.CompletedTask;
+                }
+
+                if (simulation.Cts == null)
+                {
+                    throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. It is not started"));
+                }
+
+                if (simulation.Status != "Running")
+                {
+                    throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. Its status is '{simulation.Status}'"));
+                }
+
+                simulation.Status = "Canceled";
+                cts = simulation.Cts;
             }
 
-            if (_simulations[simulationId].Status != "Running")
-            {
-                throw new RpcException(new Status(StatusCode.Internal, $"Simulation with Id {simulationId} can not be canceled. Its status is '{_simulations[simulationId].Status}'"));
-            }
-            _simulations[simulationId].Status = "Canceled";
-            _simulations[simulationId].Cts?.Cancel();
+            cts.Cancel();
             return Task.CompletedTask;
         }
 

@@ -1,3 +1,5 @@
+using Aspire.Hosting.Dotnet;
+
 IDistributedApplicationBuilder builder = DistributedApplication.CreateBuilder(args);
 
 var vaultToken = builder.Configuration["VaultToken"]
@@ -72,11 +74,11 @@ var fisheriesAuthority = builder.AddContainer("fisheriesauthority", "ghcr.io/sur
 var valueChain = builder.AddContainer("valuechain", "ghcr.io/surimi-project/surimivaluechain", "latest")
     .WithHttpEndpoint(port: 7990, targetPort: 7990, name: "valuechain");
 
-      var surimicontroller = builder.AddProject<Projects.SURIMI_controller>("controller")
+      var surimicontroller = builder.AddDotnetProject("controller", "../SURIMI-controller/SURIMI-controller.csproj")
    //    .WithReference(poseidon)                                      // Strange that you can't use this reference here...
    //    .WithReference(ecopath)
-    .WithEnvironment("POSEIDON_URL", "http://localhost:50051")      // I don't know why you can't use http://poseidon:50051 in this place... but this also works
-    .WithEnvironment("MARKET_URL", "http://localhost:5001")         // idem. Didn't test
+    .WithEnvironment("POSEIDON_URL", "http://localhost:50051")
+    .WithEnvironment("MARKET_URL", "http://localhost:5001")
     .WithEnvironment("CMSY_URL", "http://localhost:5021")
     .WithEnvironment("OUTPUT_CREATOR_URL", "http://localhost:5189")
     .WithEnvironment("ECOPATH_URL", "http://localhost:7890")
@@ -93,7 +95,7 @@ var valueChain = builder.AddContainer("valuechain", "ghcr.io/surimi-project/suri
     .WithEnvironment("AWS_DEFAULT_REGION", "waw3-1")
     .WithEnvironment("AWS_BUCKET_NAME", "oidc-rikkert");
 
-builder.AddProject<Projects.SURIMI_gui>("testgui")
+builder.AddDotnetProject("testgui", "../SURIMI-gui/SURIMI-gui.csproj")
     .WithReference(surimicontroller)
     .WithEnvironment("CONTROLLER_URL", "http://controller:5092")
     .WithEnvironment("VAULT_ADDR", "https://vault.dive.edito.eu")

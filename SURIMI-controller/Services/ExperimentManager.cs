@@ -1,4 +1,5 @@
-﻿using Google.Protobuf.WellKnownTypes;
+﻿using Google.Protobuf;
+using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Surimi;
 using Microsoft.Extensions.Options;
@@ -81,10 +82,8 @@ namespace SURIMI_controller.Services
 
             // Run the rest of the logic in a background task after all initialisation calls complete
             var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            var task = Task.Run(() => RunExperimentAsync(request, simulation, experiment, cts.Token), cts.Token);
-
-            experiment.Task = task;
             experiment.Cts = cts;
+            experiment.Task = Task.Run(() => RunExperimentAsync(request, simulation, experiment, cts.Token), cts.Token);
 
             // Return promptly, do not await the task to prevent the gRPC call from timing out. The simulation will continue to run in the background, and its progress can be tracked through the SimulationManager's state.
             return Task.CompletedTask;
@@ -116,6 +115,18 @@ namespace SURIMI_controller.Services
             _ = _outputCreatorClient.AddInitialise(experimentInitTasks, initRequest, cancellationToken);
             _ = _valueChainServiceClient.AddInitialise(experimentInitTasks, initRequest, cancellationToken);
 
+            // A single failing simulation makes the whole experiment worthless (the statistics need every run),
+            // so the first failure cancels all other simulations of the experiment.
+            var failed = 0;
+            void OnSimulationFailed(string simulationId, Exception ex)
+            {
+                if (Interlocked.Exchange(ref failed, 1) == 0)
+                {
+                    _logger.LogError("Simulation {SimulationId} failed; cancelling all simulations of ExperimentId={ExperimentId}. Message={Message}", simulationId, request.ExperimentId, ex.Message);
+                    experiment.Cts?.Cancel();
+                }
+            }
+
             // Initialise the simulations in parallel, each wrapped in a try/catch that logs and rethrows on failure
             var initTasks = CreateSimulationTasks(
                 experiment.SimulationIds,
@@ -128,7 +139,8 @@ namespace SURIMI_controller.Services
                     request.ClimateScenario,
                     request.IsMseRun,
                     cancellationToken),
-                "Init");
+                "Init",
+                OnSimulationFailed);
 
             try
             {
@@ -139,6 +151,8 @@ namespace SURIMI_controller.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception in initialising simulations for ExperimentId={ExperimentId}. Message={Message}", request.ExperimentId, ex.Message);
+                experiment.Cts?.Cancel();
+                await AbortExperimentAsync(request.ExperimentId);
                 throw;
             }
 
@@ -150,7 +164,8 @@ namespace SURIMI_controller.Services
                     request.ScenarioName,
                     request.RegulationsDefinitionsSummary,
                     cancellationToken),
-                "Run");
+                "Run",
+                OnSimulationFailed);
 
             try
             {
@@ -160,6 +175,9 @@ namespace SURIMI_controller.Services
             catch (Exception ex)
             {
                 _logger.LogError(ex, "Exception in running simulations for ExperimentId={ExperimentId}. Message={Message}", request.ExperimentId, ex.Message);
+                // The surviving simulations were cancelled, but the experiment-level cancel normally only fires once
+                // ALL simulations report cancelled, which the failed one never does. Notify the services explicitly.
+                await AbortExperimentAsync(request.ExperimentId);
                 throw;
             }
             finally
@@ -195,19 +213,50 @@ namespace SURIMI_controller.Services
         /// <param name="simulationIds">The simulation IDs to fan out over.</param>
         /// <param name="work">Async delegate to invoke for each simulation ID.</param>
         /// <param name="phase">Phase label used in the error log message (e.g. "Init", "Run").</param>
+        /// <param name="onFailure">Invoked when a simulation fails for a reason other than cancellation.</param>
         private List<Task> CreateSimulationTasks(
             IReadOnlyList<string> simulationIds,
             Func<string, Task> work,
-            string phase) =>
+            string phase,
+            Action<string, Exception> onFailure) =>
             simulationIds.Select(async simulationId =>
             {
                 try { await work(simulationId); }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Exception in {Phase} simulation. ID={SimulationId}", phase, simulationId);
+                    if (ex is OperationCanceledException or RpcException { StatusCode: StatusCode.Cancelled })
+                    {
+                        _logger.LogInformation("{Phase} simulation was cancelled. ID={SimulationId}", phase, simulationId);
+                    }
+                    else
+                    {
+                        _logger.LogError(ex, "Exception in {Phase} simulation. ID={SimulationId}", phase, simulationId);
+                        onFailure(simulationId, ex);
+                    }
                     throw;
                 }
             }).ToList<Task>();
+
+        /// <summary>
+        /// Tells the experiment-level services that the experiment is cancelled because a simulation failed.
+        /// Best effort: failures are logged, not thrown, so the original exception is preserved.
+        /// </summary>
+        private async Task AbortExperimentAsync(string experimentId)
+        {
+            var request = new CancelExperimentRequest() { ExperimentId = experimentId };
+            try
+            {
+                await Task.WhenAll(
+                    _cmsyServiceClient.CancelExperimentAsync(request, CancellationToken.None),
+                    _outputCreatorClient.CancelExperimentAsync(request, CancellationToken.None),
+                    _valueChainServiceClient.CancelExperimentAsync(request, CancellationToken.None));
+                _logger.LogInformation("Experiment cancelled at downstream services after a simulation failure. ExperimentId={ExperimentId}", experimentId);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to cancel experiment at downstream services. ExperimentId={ExperimentId}", experimentId);
+            }
+        }
 
 
 
@@ -441,7 +490,7 @@ namespace SURIMI_controller.Services
                 Func<Experiment, Dictionary<DateTime, Dictionary<string, TSummary?>>> getDictionary,
                 Func<Dictionary<string, TSummary?>, string, DateTime, CancellationToken, Task> onAllReceived)
                 where TEventArgs : ExperimentEventArgs
-                where TSummary : class
+                where TSummary : class, IMessage
         {
             if (!_experiments.TryGetValue(e.ExperimentId, out Experiment? experiment))
             {
@@ -480,10 +529,15 @@ namespace SURIMI_controller.Services
                 // Check if all simulations have reported in for this date; if so, capture the bucket and free memory
                 if (summaryForSpecificDate.All(kv => kv.Value != null))
                 {
-                    _logger.LogInformation("All simulations received {SummaryName} for date {Date}. ExperimentId={ExperimentId}", typeof(TSummary).Name, dateKey.ToString("yyyy-MM-dd"), e.ExperimentId);
                     completedBucket = summaryForSpecificDate;
                     dictionary.Remove(dateKey);
                 }
+            }
+
+            if (completedBucket != null && _logger.IsEnabled(LogLevel.Information))
+            {
+                var sizeBytes = completedBucket.Values.Sum(summary => (long)summary!.CalculateSize());
+                _logger.LogInformation("All simulations received {SummaryName} for date {Date}. ExperimentId={ExperimentId}; serialized bucket size: {BucketSizeMB:F2} MB", typeof(TSummary).Name, dateKey.ToString("yyyy-MM-dd"), e.ExperimentId, sizeBytes / 1_000_000d);
             }
 
             // Fire the downstream call outside the lock to avoid holding it across async work.
