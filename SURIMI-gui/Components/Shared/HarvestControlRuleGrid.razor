@@ -11,6 +11,7 @@ else
             <thead>
                 <tr>
                     <th scope="col">Select</th>
+                    <th scope="col">Year</th>
                     <th scope="col">Species</th>
                     <th scope="col">Length class</th>
                     <th scope="col">Age</th>
@@ -25,6 +26,10 @@ else
                 {
                     <tr @key="rule">
                         <td><input type="checkbox" class="form-check-input" @bind="rule.Selected" @bind:after="NotifySelectionChanged" aria-label="Select @rule.Species.SpeciesCode @rule.Species.LengthClass @rule.Species.Age @rule.Species.LifeStage" /></td>
+                        <td>
+                            <InputNumber class="form-control" min="1" step="1" @bind-Value="rule.Year" aria-label="@($"Year for {rule.Species.SpeciesCode} {rule.Species.LengthClass} {rule.Species.Age} {rule.Species.LifeStage}")" />
+                            <ValidationMessage For="@(() => rule.Year)" />
+                        </td>
                         <td>@rule.Species.SpeciesCode</td>
                         <td>@rule.Species.LengthClass</td>
                         <td>@rule.Species.Age</td>

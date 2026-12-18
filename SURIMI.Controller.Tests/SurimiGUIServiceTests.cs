@@ -1,6 +1,8 @@
 using Google.Protobuf.WellKnownTypes;
 using Grpc.Core;
 using Grpc.Surimi;
+using Microsoft.AspNetCore.Components.Forms;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Moq;
 using SURIMI_gui.Services;
@@ -78,8 +80,9 @@ namespace SURIMI.Controller.Tests
                 {
                     InitialHcrData =
                     {
-                        new InitialHCRData { Species = species, InitialBiomass = 100, InitialFishingMortality = 2, DefaultBiomassLimit = 10, DefaultBiomassBase = 40, DefaultFMax = 0.3 },
-                        new InitialHCRData { Species = new Species { SpeciesCode = "HAD" }, DefaultBiomassLimit = 1, DefaultBiomassBase = 2, DefaultFMax = 0.2 }
+                        new InitialHCRData { Species = species, DefaultBiomassLimit = 10, DefaultBiomassBase = 40, DefaultFMax = 0.3 },
+                        new InitialHCRData { Species = new Species { SpeciesCode = "HAD" }, DefaultBiomassLimit = 1, DefaultBiomassBase = 2, DefaultFMax = 0.2 },
+                        new InitialHCRData { Species = new Species { SpeciesCode = "WHG" } }
                     }
                 }
             };
@@ -93,17 +96,26 @@ namespace SURIMI.Controller.Tests
             var service = new SurimiGUIService(client.Object, Mock.Of<ILogger<SurimiGUIService>>());
 
             // Act
+            var earliestDefaultYear = DateTime.Now.Year + 1;
             var rules = await service.GetInitialHCRDataAsync("scenario", cancellation.Token);
-            Assert.All(rules, rule => Assert.False(rule.Selected));
+            var latestDefaultYear = DateTime.Now.Year + 1;
+            Assert.All(rules, rule =>
+            {
+                Assert.False(rule.Selected);
+                Assert.InRange(rule.Year, earliestDefaultYear, latestDefaultYear);
+            });
             Assert.Equal(species, rules[0].Species);
             Assert.NotSame(species, rules[0].Species);
             Assert.Equal(10, rules[0].BiomassLimit);
             Assert.Equal(40, rules[0].BiomassBase);
             Assert.Equal(0.3, rules[0].FMax);
             rules[0].Selected = true;
+            rules[0].Year = 2042;
             rules[0].BiomassLimit = 11;
             rules[0].BiomassBase = 44;
             rules[0].FMax = 0.4;
+            rules[1].Selected = true;
+            rules[1].Year = 2050;
             var config = new SURIMI_gui.Models.ExperimentConfig { ScenarioName = "scenario", ClimateScenario = "climate", ExperimentId = "experiment", HarvestControlRules = rules };
             var result = await service.Submit(config, cancellation.Token);
 
@@ -112,13 +124,48 @@ namespace SURIMI.Controller.Tests
             Assert.NotNull(submitted);
             Assert.Equal("scenario", submitted.ScenarioName);
             Assert.Equal("climate", submitted.ClimateScenario);
-            var target = Assert.Single(submitted.RegulationsDefinitionsSummary.TargetFishingMortalities);
+            var targets = submitted.RegulationsDefinitionsSummary.TargetFishingMortalities;
+            Assert.Equal(2, targets.Count);
+            var target = targets[0];
             Assert.Equal(species, target.Species);
             Assert.NotSame(rules[0].Species, target.Species);
+            Assert.Equal(2042, target.StartYear);
             Assert.Equal(11, target.BiomassLimit);
             Assert.Equal(44, target.BiomassBase);
             Assert.Equal(0.4, target.FMax);
+            Assert.Equal("HAD", targets[1].Species.SpeciesCode);
+            Assert.Equal(2050, targets[1].StartYear);
             client.VerifyAll();
+        }
+
+        [Theory]
+        [InlineData(-1, false)]
+        [InlineData(0, false)]
+        [InlineData(1, true)]
+        [InlineData(int.MaxValue, true)]
+        public void ExperimentConfig_ValidatesRuleYears(int year, bool expectedValid)
+        {
+            // Arrange
+            var rule = new SURIMI_gui.Models.HarvestControlRule { Species = new Species { SpeciesCode = "COD" }, Year = year };
+            var config = new SURIMI_gui.Models.ExperimentConfig { HarvestControlRules = [rule] };
+            using var services = new ServiceCollection().AddLogging().BuildServiceProvider();
+            var editContext = new EditContext(config);
+            using var validation = editContext.EnableDataAnnotationsValidation(services);
+
+            // Act
+            var valid = editContext.Validate();
+
+            // Assert
+            Assert.Equal(expectedValid, valid);
+            if (!expectedValid)
+            {
+                var error = Assert.Single(editContext.GetValidationMessages());
+                Assert.Contains("COD", error);
+                Assert.Contains("greater than zero", error);
+                rule.Year = 2027;
+                Assert.True(editContext.Validate());
+                Assert.Empty(editContext.GetValidationMessages());
+            }
         }
 
         [Fact]

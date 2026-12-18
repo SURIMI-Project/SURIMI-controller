@@ -20,7 +20,7 @@ namespace SURIMI.Controller.Tests
             {
                 InitialHcrDataSummary = new InitialHCRDataSummary
                 {
-                    InitialHcrData = { new InitialHCRData { InitialBiomass = 42, InitialFishingMortality = 0.3 } }
+                    InitialHcrData = { new InitialHCRData { Species = new Species { SpeciesCode = "COD" }, DefaultBiomassLimit = 42, DefaultFMax = 0.3 } }
                 }
             };
             using var cancellation = new CancellationTokenSource();
