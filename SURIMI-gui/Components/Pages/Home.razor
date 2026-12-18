@@ -25,7 +25,8 @@
     }
     else
     {
-        <EditForm Model="config" OnSubmit="HandleSubmit">
+        <EditForm Model="config" OnSubmit="HandleSubmit" novalidate>
+            <DataAnnotationsValidator />
             <ValidationSummary />
             <div class="form-group row">
                 <label class="col-md-2 col-form-label">Scenario Name</label>
